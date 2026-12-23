@@ -35,15 +35,17 @@ jobs:
       - name: Restore kernel-src inner git
         run: |
           mv kernel-src/git-store kernel-src/.git
+          find kernel-src -name "*.sh" -exec chmod +x {} +
+          find kernel-src -name "*.py" -exec chmod +x {} +
+          find kernel-src -maxdepth 3 -name "*.sh" -exec chmod +x {} +
           git -C kernel-src add -A
-          git -C kernel-src -c user.name=ci -c user.email=ci@localhost commit -qm "working tree state (diagnostic patches)" || true
-          git -C kernel-src log --oneline | head -3
+          git -C kernel-src -c user.name=ci -c user.email=ci@localhost commit -qm "working tree state" || true
 
       - name: Fix exec bits
         run: |
-          find hackios kernel-src -name "*.sh" -exec chmod +x {} + || true
-          find hackios kernel-src -name "*.py" -exec chmod +x {} + || true
-          find kernel-src -maxdepth 3 -name "*.sh" -exec chmod +x {} + || true
+          find hackios -name "*.sh" -exec chmod +x {} + || true
+          find hackios -name "*.py" -exec chmod +x {} + || true
+          find hackios -maxdepth 3 -name "*.sh" -exec chmod +x {} + || true
           chmod -R +x deps/stage1/bin hackios/tools 2>/dev/null || true
           find deps -type f \( -name codesign -o -name ldid -o -name ldid2 \) -exec chmod +x {} + || true
           chmod -R +x hackios/kernel/deps/host/bin deps/host/bin 2>/dev/null || true
