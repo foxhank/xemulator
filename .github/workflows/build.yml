@@ -77,15 +77,14 @@ jobs:
           echo "=== libtool state ==="; ls -la deps/host/bin/libtool; head -2 deps/host/bin/libtool 2>/dev/null; ls theos/bin 2>/dev/null | head -8
           cd hackios
           chmod -R +x ../theos/bin ../deps/host/bin ../deps/stage1 2>/dev/null || true
-          bash kernel/build.sh -j4 || {
-            echo "=== first pass failed: fixing tool perms and resuming ==="
-            chmod -R +x ../deps/host/bin ../deps/stage1 ../theos/bin 2>/dev/null || true
+          ok=""
+          for pass in 1 2 3 4 5 6; do
+            bash kernel/build.sh -j4 && ok=yes && break
+            echo "=== pass $pass failed: chmodding tools and resuming ==="
+            chmod -R +x ../deps ../theos/bin 2>/dev/null || true
             find ../kernel-src -name "*.sh" -exec chmod +x {} + || true
-            bash kernel/build.sh -j4 || {
-              echo "=== exporthdrs.log ==="; tail -60 ../deps/exporthdrs.log 2>/dev/null
-              exit 1
-            }
-          }
+          done
+          [ -n "$ok" ] || { echo "=== exporthdrs.log ==="; tail -60 ../deps/exporthdrs.log 2>/dev/null; exit 1; }
 
       - name: Build loader
         run: |
