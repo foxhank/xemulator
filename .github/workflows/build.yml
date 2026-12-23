@@ -52,6 +52,7 @@ jobs:
 
       - name: Build kernel
         run: |
+          pwd; ls -la | head -12; ls relink-tools.sh || echo "relink missing at workspace root"
           export XNU_SRC=$GITHUB_WORKSPACE/kernel-src
           export XNUDEPS=$GITHUB_WORKSPACE/deps
           export THEOS=$GITHUB_WORKSPACE/theos
