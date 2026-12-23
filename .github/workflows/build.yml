@@ -46,6 +46,7 @@ jobs:
           find kernel-src -maxdepth 3 -name "*.sh" -exec chmod +x {} + || true
           chmod -R +x deps/stage1/bin hackios/tools 2>/dev/null || true
           find deps -type f \( -name codesign -o -name ldid -o -name ldid2 \) -exec chmod +x {} + || true
+          chmod -R +x hackios/kernel/deps/host/bin deps/host/bin 2>/dev/null || true
 
       - name: Build kernel
         run: |
