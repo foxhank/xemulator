@@ -66,6 +66,10 @@ jobs:
               ln -sf "$(pwd)/hackios/kernel/deps/host/bin/$n" "$f"
             elif [ -e "$THEOS/bin/$n" ]; then
               ln -sf "$THEOS/bin/$n" "$f"
+            elif [ "$n" = libtool ]; then
+              rm -f "$f"
+              printf '#!/bin/sh\nexec llvm-libtool-darwin-19 "$@"\n' > "$f"
+              chmod +x "$f"
             else
               rm -f "$f"
             fi
