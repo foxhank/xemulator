@@ -74,6 +74,7 @@ jobs:
               rm -f "$f"
             fi
           done
+          echo "=== libtool state ==="; ls -la deps/host/bin/libtool; head -2 deps/host/bin/libtool 2>/dev/null; ls theos/bin 2>/dev/null | head -8
           cd hackios
           chmod -R +x ../theos/bin ../deps/host/bin ../deps/stage1 2>/dev/null || true
           bash kernel/build.sh -j4 || {
