@@ -1,0 +1,93 @@
+name: register-first-boot
+
+on:
+  workflow_dispatch:
+
+jobs:
+  register:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install QEMU and tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 python3-pil dosfstools mtools
+
+      - name: Download runtime assets
+        run: |
+          gh release download runtime -R "$GITHUB_REPOSITORY" -O .
+          cat system.apfs.part-* > system.apfs
+          ls -lh system.apfs payload.bin
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Prepare disks
+        run: |
+          mkdir -p mnt/EFI/BOOT
+          cp loader.efi mnt/EFI/BOOT/BOOTAA64.EFI
+          printf 'EFI\\BOOT\\BOOTAA64.EFI\r\n' > mnt/startup.nsh
+          dd if=/dev/zero of=esp.img bs=1M count=64 status=none
+          mkfs.vfat -n ESP esp.img >/dev/null
+          mmd -i esp.img ::/EFI ::/EFI/BOOT
+          mcopy -i esp.img loader.efi ::/EFI/BOOT/BOOTAA64.EFI
+          mcopy -i esp.img mnt/startup.nsh ::/startup.nsh
+          truncate -s 64M vars.fd
+          cp /usr/share/AAVMF/AAVMF_CODE.fd .
+          cp /usr/share/AAVMF/AAVMF_VARS.fd vars.fd
+          qemu-img create -f qcow2 state.qcow2 20G
+
+      - name: Launch guest
+        run: |
+          qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a76 -smp 4 -m 10G \
+            -accel tcg,tb-size=512 \
+            -drive if=pflash,format=raw,readonly=on,file=AAVMF_CODE.fd \
+            -drive if=pflash,format=raw,file=vars.fd \
+            -drive file=esp.img,format=raw,if=virtio \
+            -device virtio-rng-pci -device ramfb \
+            -device loader,file=payload.bin,addr=0xF0000000,force-raw=on \
+            -device loader,file=system.apfs,addr=0xFC000000,force-raw=on \
+            -global virtio-mmio.force-legacy=false \
+            -netdev user,id=net0 -device virtio-net-device,netdev=net0 \
+            -device virtio-keyboard-device -device virtio-tablet-device \
+            -display none -no-reboot \
+            -serial chardev:con0 -chardev file,id=con0,path=serial.log \
+            -monitor unix:monitor,server,nowait -qmp unix:qmp,server,nowait &
+          sleep 15
+          pgrep -f qemu-system-aarch64 || { cat qemu.out 2>/dev/null; exit 1; }
+
+      - name: Watch boot to home screen
+        run: |
+          spawned=""
+          for i in $(seq 1 400); do
+            grep -aq "panic(cpu" serial.log && { echo "KERNEL PANIC:"; grep -a -m2 -A6 "panic(cpu" serial.log; exit 1; }
+            grep -aq "Successfully spawned SpringBoard" serial.log && { spawned=yes; echo "SpringBoard spawned at $(date -Is)"; break; }
+            sleep 30
+          done
+          [ -n "$spawned" ] || { echo "no SpringBoard within window"; tail -20 serial.log; exit 1; }
+          sleep 480
+
+      - name: Capture screen and final checkpoint
+        run: |
+          python3 - <<'PY'
+          import json,socket,time
+          s=socket.socket(socket.AF_UNIX);s.settimeout(300);s.connect("qmp");f=s.makefile("rwb",buffering=0);f.readline()
+          def hmp(c):
+           f.write((json.dumps({"execute":"human-monitor-command","arguments":{"command-line":c}})+"\n").encode())
+           return json.loads(f.readline()).get("return","")
+          hmp("qmp_capabilities") if False else None
+          f.write(b'{"execute":"qmp_capabilities"}\n');json.loads(f.readline())
+          print("screendump:",hmp("screendump frame.ppm"))
+          print("savevm:",hmp("savevm cp-done"))
+          PY
+          python3 -c "from PIL import Image; Image.open('frame.ppm').save('home-screen.png')"
+          ls -lh home-screen.png state.qcow2 serial.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boot-result
+          path: |
+            home-screen.png
+            serial.log
+            state.qcow2
