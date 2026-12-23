@@ -30,13 +30,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Restore source tree marker
-        run: |
-          cd kernel-src
-          git init -q
-          git add -A
-          git -c user.name=ci -c user.email=ci@localhost commit -qm "xnu-12377.121.6 + HakiOS"
-          git tag upstream
+      - name: Restore kernel-src inner git
+        run: mv kernel-src/git-store kernel-src/.git && git -C kernel-src log --oneline | head -2 && git -C kernel-src tag
 
       - name: Fix exec bits
         run: find hackios -name "*.sh" -exec chmod +x {} + && find hackios/tools -type f -exec chmod +x {} + 2>/dev/null || true
