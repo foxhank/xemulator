@@ -38,6 +38,9 @@ jobs:
           git -c user.name=ci -c user.email=ci@localhost commit -qm "xnu-12377.121.6 + HakiOS"
           git tag upstream
 
+      - name: Fix exec bits
+        run: find hackios -name "*.sh" -exec chmod +x {} + && find hackios/tools -type f -exec chmod +x {} + 2>/dev/null || true
+
       - name: Build kernel
         run: |
           export XNU_SRC=$GITHUB_WORKSPACE/kernel-src
