@@ -82,8 +82,10 @@ jobs:
             echo "=== pass $pass failed: relinking tools and resuming ==="
             echo "--- libtool autopsy ---"
             ls -la ../deps/host/bin/libtool; readlink ../deps/host/bin/libtool; file -L ../deps/host/bin/libtool
-            head -2 -L ../deps/host/bin/libtool 2>/dev/null || head -2 ../deps/host/bin/libtool
+            command -v llvm-libtool-darwin-19 || echo "llvm-libtool-darwin-19 MISSING"
+            llvm-libtool-darwin-19 --version 2>&1 | head -1
             /home/huangyongkang/xemulator/theos/toolchain/linux/iphone/bin/libtool --version 2>&1 | head -2
+            ls -la /home/huangyongkang/xemulator/theos/toolchain/linux/iphone/bin/libtool
             ../relink-tools.sh
             chmod -R +x ../deps ../theos/bin 2>/dev/null || true
             find ../kernel-src -name "*.sh" -exec chmod +x {} + || true
