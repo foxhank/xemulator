@@ -1,0 +1,7 @@
+# kernel/lib.sh (TREE_EXCLUDES): what the build makes in this tree
+/BUILD/
+/bsd/dev/board/focaltech_fw.h
+/bsd/dev/board/board_table.h
+/bsd/dev/board/kconfig.h
+*.orig
+*.rej
