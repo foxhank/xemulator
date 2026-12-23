@@ -27,6 +27,8 @@ jobs:
         run: |
           gh release download deps -p "deps.tar.gz" -O "$GITHUB_WORKSPACE/deps.tar.gz" -R "$GITHUB_REPOSITORY"
           tar xzf deps.tar.gz -C "$GITHUB_WORKSPACE"
+          mkdir -p "$GITHUB_WORKSPACE/theos/sdks"
+          cp -r "$GITHUB_WORKSPACE/deps/sdk/iPhoneOS16.5.xnu.sdk" "$GITHUB_WORKSPACE/theos/sdks/iPhoneOS16.5.sdk"
         env:
           GH_TOKEN: ${{ github.token }}
 
