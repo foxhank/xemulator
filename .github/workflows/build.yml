@@ -50,6 +50,21 @@ jobs:
           find deps -type f \( -name codesign -o -name ldid -o -name ldid2 \) -exec chmod +x {} + || true
           chmod -R +x hackios/kernel/deps/host/bin deps/host/bin 2>/dev/null || true
 
+      - name: Shadow the server's absolute paths
+        run: |
+          # stage1 was built with prefix /home/huangyongkang/... and reinstalls
+          # symlinks to that prefix on every pass; recreate those paths here
+          S=$GITHUB_WORKSPACE
+          sudo mkdir -p /home/huangyongkang/xemulator/hackios/kernel/deps/host/bin \
+                        /home/huangyongkang/xemulator/theos/bin \
+                        /home/huangyongkang/xemulator/theos/toolchain/linux/iphone/bin
+          sudo cp -a $S/hackios/kernel/deps/host/bin/. /home/huangyongkang/xemulator/hackios/kernel/deps/host/bin/
+          sudo cp -a $S/theos/bin/. /home/huangyongkang/xemulator/theos/bin/ 2>/dev/null || true
+          sudo rm -f /home/huangyongkang/xemulator/theos/toolchain/linux/iphone/bin/libtool
+          printf '#!/bin/sh\nexec llvm-libtool-darwin-19 "$@"\n' | sudo tee /home/huangyongkang/xemulator/theos/toolchain/linux/iphone/bin/libtool >/dev/null
+          sudo chmod +x /home/huangyongkang/xemulator/theos/toolchain/linux/iphone/bin/libtool
+          sudo chmod -R +x /home/huangyongkang/xemulator/hackios/kernel/deps/host/bin /home/huangyongkang/xemulator/theos/bin
+
       - name: Build kernel
         run: |
           pwd; ls -la | head -12; ls relink-tools.sh || echo "relink missing at workspace root"
