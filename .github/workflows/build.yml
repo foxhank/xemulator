@@ -50,7 +50,7 @@ jobs:
           export XNU_CLANG_DIR=/usr/lib/llvm-19/bin
           export PATH=/usr/lib/llvm-19/bin:$PATH
           cd hackios
-          bash kernel/build.sh -j4
+          bash kernel/build.sh -j4 || { echo "=== exporthdrs.log ==="; tail -60 ../deps/exporthdrs.log 2>/dev/null || tail -60 "$XNUDEPS/exporthdrs.log" 2>/dev/null; exit 1; }
 
       - name: Build loader
         run: |
