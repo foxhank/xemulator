@@ -57,30 +57,14 @@ jobs:
           export THEOS=$GITHUB_WORKSPACE/theos
           export XNU_CLANG_DIR=/usr/lib/llvm-19/bin
           export PATH=/usr/lib/llvm-19/bin:$PATH
-          # deps/host/bin holds symlinks to the build server's absolute paths; re-point
-          # them at the repo's real tools, theos/bin, or drop the broken ones
-          for f in deps/host/bin/*; do
-            [ -L "$f" ] || continue
-            n=$(basename "$f")
-            if [ -e "hackios/kernel/deps/host/bin/$n" ]; then
-              ln -sf "$(pwd)/hackios/kernel/deps/host/bin/$n" "$f"
-            elif [ -e "$THEOS/bin/$n" ]; then
-              ln -sf "$THEOS/bin/$n" "$f"
-            elif [ "$n" = libtool ]; then
-              rm -f "$f"
-              printf '#!/bin/sh\nexec llvm-libtool-darwin-19 "$@"\n' > "$f"
-              chmod +x "$f"
-            else
-              rm -f "$f"
-            fi
-          done
-          echo "=== libtool state ==="; ls -la deps/host/bin/libtool; head -2 deps/host/bin/libtool 2>/dev/null; ls theos/bin 2>/dev/null | head -8
+          chmod +x ../relink-tools.sh
           cd hackios
           chmod -R +x ../theos/bin ../deps/host/bin ../deps/stage1 2>/dev/null || true
           ok=""
           for pass in 1 2 3 4 5 6; do
             bash kernel/build.sh -j4 && ok=yes && break
-            echo "=== pass $pass failed: chmodding tools and resuming ==="
+            echo "=== pass $pass failed: relinking tools and resuming ==="
+            ../relink-tools.sh
             chmod -R +x ../deps ../theos/bin 2>/dev/null || true
             find ../kernel-src -name "*.sh" -exec chmod +x {} + || true
           done
