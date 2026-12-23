@@ -58,7 +58,7 @@ jobs:
           export THEOS=$GITHUB_WORKSPACE/theos
           export XNU_CLANG_DIR=/usr/lib/llvm-19/bin
           export PATH=/usr/lib/llvm-19/bin:$PATH
-          chmod +x ../relink-tools.sh
+          chmod +x relink-tools.sh
           cd hackios
           chmod -R +x ../theos/bin ../deps/host/bin ../deps/stage1 2>/dev/null || true
           ok=""
