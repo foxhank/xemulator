@@ -40,7 +40,12 @@ jobs:
           git -C kernel-src log --oneline | head -3
 
       - name: Fix exec bits
-        run: find hackios -name "*.sh" -exec chmod +x {} + && find hackios/tools -type f -exec chmod +x {} + 2>/dev/null || true
+        run: |
+          find hackios kernel-src -name "*.sh" -exec chmod +x {} + || true
+          find kernel-src -maxdepth 3 -name "*.sh" -exec chmod +x {} + || true
+          chmod -R +x deps/stage1/bin 2>/dev/null || true
+          find deps -type f \( -name codesign -o -name ldid -o -name ldid2 \) -exec chmod +x {} + || true
+          find deps/stage1 -maxdepth 2 -type f -perm /111 -exec chmod +x {} + 2>/dev/null || true
 
       - name: Build kernel
         run: |
