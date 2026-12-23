@@ -33,7 +33,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: Restore kernel-src inner git
-        run: mv kernel-src/git-store kernel-src/.git && git -C kernel-src log --oneline | head -2 && git -C kernel-src tag
+        run: |
+          mv kernel-src/git-store kernel-src/.git
+          git -C kernel-src add -A
+          git -C kernel-src -c user.name=ci -c user.email=ci@localhost commit -qm "working tree state (diagnostic patches)" || true
+          git -C kernel-src log --oneline | head -3
 
       - name: Fix exec bits
         run: find hackios -name "*.sh" -exec chmod +x {} + && find hackios/tools -type f -exec chmod +x {} + 2>/dev/null || true
