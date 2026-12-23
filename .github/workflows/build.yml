@@ -30,6 +30,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Restore source tree marker
+        run: |
+          cd kernel-src
+          git init -q
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "xnu-12377.121.6 + HakiOS"
+          git tag upstream
+
       - name: Build kernel
         run: |
           export XNU_SRC=$GITHUB_WORKSPACE/kernel-src
