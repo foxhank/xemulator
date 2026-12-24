@@ -2,6 +2,11 @@ name: register-first-boot
 
 on:
   workflow_dispatch:
+    inputs:
+      slim:
+        description: "use the slim system image (fewer apps, doomed extensions stripped)"
+        required: false
+        default: "true"
 
 jobs:
   register:
@@ -34,7 +39,11 @@ jobs:
       - name: Download runtime assets
         run: |
           gh release download runtime -R "$GITHUB_REPOSITORY" -D assets
-          cat assets/system.apfs.part-* > system.apfs
+          if [ "${{ inputs.slim }}" = "true" ] && ls assets/slim.part-00 >/dev/null 2>&1; then
+            cat assets/slim.part-* > system.apfs
+          else
+            cat assets/system.apfs.part-* > system.apfs
+          fi
           cp assets/payload.bin assets/loader.efi assets/root26-darwin.apfs .
           ls -lh system.apfs payload.bin
         env:
