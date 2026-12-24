@@ -13,7 +13,23 @@ jobs:
       - name: Install QEMU and tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 python3-pil dosfstools mtools
+          sudo apt-get install -y -qq seabios python3-pil dosfstools mtools \
+            libglib2.0-dev libpixman-1-dev ninja-build zlib1g-dev \
+            python3.12 python3.12-venv python3.12-dev
+
+      - name: Build QEMU 11.2 (runner's 8.2 loader caps files at 2 GB)
+        run: |
+          sudo add-apt-repository -y ppa:deadsnakes/ppa >/dev/null 2>&1
+          sudo apt-get install -y -qq python3.12 >/dev/null 2>&1
+          wget -q https://download.qemu.org/qemu-11.2.0.tar.xz
+          tar xf qemu-11.2.0.tar.xz
+          cd qemu-11.2.0
+          ./configure --python=/usr/bin/python3.12 --target-list=aarch64-softmmu \
+            --prefix=/usr/local/qemu11 --disable-docs --disable-gtk --disable-sdl \
+            --disable-opengl --enable-system --enable-slirp >/dev/null
+          make -j4 >/dev/null
+          sudo make install >/dev/null
+          /usr/local/qemu11/bin/qemu-system-aarch64 --version | head -1
 
       - name: Download runtime assets
         run: |
@@ -41,7 +57,7 @@ jobs:
 
       - name: Launch guest
         run: |
-          qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a76 -smp 4 -m 10G \
+          /usr/local/qemu11/bin/qemu-system-aarch64 -M virt,gic-version=3 -cpu cortex-a76 -smp 4 -m 10G \
             -accel tcg,tb-size=512 \
             -drive if=pflash,format=raw,readonly=on,file=AAVMF_CODE.fd \
             -drive if=pflash,format=raw,file=vars.fd \
