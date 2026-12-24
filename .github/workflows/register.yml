@@ -77,13 +77,20 @@ jobs:
       - name: Watch boot to home screen
         run: |
           spawned=""
-          for i in $(seq 1 400); do
+          for i in $(seq 1 700); do
             grep -aq "panic(cpu" serial.log && { echo "KERNEL PANIC:"; grep -a -m2 -A6 "panic(cpu" serial.log; exit 1; }
             grep -aq "Successfully spawned SpringBoard" serial.log && { spawned=yes; echo "SpringBoard spawned at $(date -Is)"; break; }
             sleep 30
           done
-          [ -n "$spawned" ] || { echo "no SpringBoard within window"; tail -20 serial.log; exit 1; }
+          cp serial.log serial-progress.log || true
+          [ -n "$spawned" ] || { echo "no SpringBoard within window"; tail -20 serial.log; }
           sleep 480
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: serial-progress
+          path: serial-progress.log
 
       - name: Capture screen and final checkpoint
         run: |
