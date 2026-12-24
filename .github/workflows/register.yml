@@ -53,7 +53,7 @@ jobs:
           truncate -s 64M vars.fd
           cp assets/AAVMF_CODE.fd .
           cp /usr/share/AAVMF/AAVMF_VARS.fd vars.fd 2>/dev/null || truncate -s 64M vars.fd
-          qemu-img create -f qcow2 state.qcow2 20G
+          /usr/local/qemu11/bin/qemu-img create -f qcow2 state.qcow2 20G
 
       - name: Launch guest
         run: |
