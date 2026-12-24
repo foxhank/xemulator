@@ -11,7 +11,7 @@ on:
 jobs:
   register:
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +22,15 @@ jobs:
             libglib2.0-dev libpixman-1-dev ninja-build zlib1g-dev \
             python3.12 python3.12-venv python3.12-dev
 
+      - name: Restore cached QEMU
+        id: qemu-cache
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/qemu11
+          key: qemu11-aarch64-11.2.0
+
       - name: Build QEMU 11.2 (runner's 8.2 loader caps files at 2 GB)
+        if: steps.qemu-cache.outputs.cache-hit != 'true'
         run: |
           sudo add-apt-repository -y ppa:deadsnakes/ppa >/dev/null 2>&1
           sudo apt-get install -y -qq python3.12 >/dev/null 2>&1
