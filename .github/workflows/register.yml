@@ -77,7 +77,7 @@ jobs:
             mmd -i esp.img ::/EFI ::/EFI/BOOT
             mcopy -i esp.img loader.efi ::/EFI/BOOT/BOOTAA64.EFI
             printf 'EFI\\BOOT\\BOOTAA64.EFI\r\n' | mcopy -i esp.img - ::/startup.nsh
-            cp /usr/share/AAVMF/AAVMF_CODE.fd .
+            cp assets/AAVMF_CODE.fd .
             cp /usr/share/AAVMF/AAVMF_VARS.fd vars.fd 2>/dev/null || truncate -s 64M vars.fd
             /usr/local/qemu11/bin/qemu-img create -f qcow2 state.qcow2 20G
           fi
