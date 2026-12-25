@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       slim:
-        description: "use the slim system image (fewer apps, doomed extensions stripped)"
+        description: "use the slim system image (only for the FIRST chain link)"
         required: false
-        default: "true"
+        default: "false"
 
 jobs:
   register:
@@ -15,12 +15,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Restore checkpoint chain
+        id: cp
+        uses: actions/cache@v4
+        with:
+          path: |
+            state.qcow2
+            vars.fd
+          key: regstate-${{ github.run_number }}
+          restore-keys: regstate-
+
       - name: Install QEMU and tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq seabios python3-pil dosfstools mtools \
-            libglib2.0-dev libpixman-1-dev ninja-build zlib1g-dev \
-            python3.12 python3.12-venv python3.12-dev
+          sudo apt-get install -y -qq seabios python3-pil dosfstools mtools libguestfs-tools 2>/dev/null || true
 
       - name: Restore cached QEMU
         id: qemu-cache
@@ -29,11 +37,12 @@ jobs:
           path: /usr/local/qemu11
           key: qemu11-aarch64-11.2.0
 
-      - name: Build QEMU 11.2 (runner's 8.2 loader caps files at 2 GB)
+      - name: Build QEMU 11.2
         if: steps.qemu-cache.outputs.cache-hit != 'true'
         run: |
+          sudo apt-get install -y -qq libglib2.0-dev libpixman-1-dev ninja-build zlib1g-dev >/dev/null 2>&1 || true
           sudo add-apt-repository -y ppa:deadsnakes/ppa >/dev/null 2>&1
-          sudo apt-get install -y -qq python3.12 >/dev/null 2>&1
+          sudo apt-get install -y -qq python3.12 >/dev/null 2>&1 || true
           wget -q https://download.qemu.org/qemu-11.2.0.tar.xz
           tar xf qemu-11.2.0.tar.xz
           cd qemu-11.2.0
@@ -57,20 +66,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Prepare disks
+      - name: Prepare disks (skip image setup when chain continues)
         run: |
-          mkdir -p mnt/EFI/BOOT
-          cp loader.efi mnt/EFI/BOOT/BOOTAA64.EFI
-          printf 'EFI\\BOOT\\BOOTAA64.EFI\r\n' > mnt/startup.nsh
-          dd if=/dev/zero of=esp.img bs=1M count=64 status=none
-          mkfs.vfat -n ESP esp.img >/dev/null
-          mmd -i esp.img ::/EFI ::/EFI/BOOT
-          mcopy -i esp.img loader.efi ::/EFI/BOOT/BOOTAA64.EFI
-          mcopy -i esp.img mnt/startup.nsh ::/startup.nsh
-          truncate -s 64M vars.fd
-          cp assets/AAVMF_CODE.fd .
-          cp /usr/share/AAVMF/AAVMF_VARS.fd vars.fd 2>/dev/null || truncate -s 64M vars.fd
-          /usr/local/qemu11/bin/qemu-img create -f qcow2 state.qcow2 20G
+          if [ -f state.qcow2 ] && [ -s state.qcow2 ]; then
+            echo "CHAIN CONTINUES from existing checkpoint"
+          else
+            mkdir -p mnt/EFI/BOOT
+            cp loader.efi mnt/EFI/BOOT/BOOTAA64.EFI
+            printf 'EFI\\BOOT\\BOOTAA64.EFI\r\n' > mnt/startup.nsh
+            dd if=/dev/zero of=esp.img bs=1M count=64 status=none
+            mkfs.vfat -n ESP esp.img >/dev/null
+            mmd -i esp.img ::/EFI ::/EFI/BOOT
+            mcopy -i esp.img loader.efi ::/EFI/BOOT/BOOTAA64.EFI
+            mcopy -i esp.img mnt/startup.nsh ::/startup.nsh
+            cp /usr/share/AAVMF/AAVMF_CODE.fd .
+            cp /usr/share/AAVMF/AAVMF_VARS.fd vars.fd 2>/dev/null || truncate -s 64M vars.fd
+            /usr/local/qemu11/bin/qemu-img create -f qcow2 state.qcow2 20G
+          fi
 
       - name: Launch guest
         run: |
@@ -91,45 +103,85 @@ jobs:
           sleep 15
           pgrep -f qemu-system-aarch64 || { cat qemu.out 2>/dev/null; exit 1; }
 
-      - name: Watch boot to home screen
+      - name: Resume from checkpoint (if chain continues)
+        run: |
+          if [ -f state.qcow2 ] && [ -s state.qcow2 ] && [ "${{ steps.cp.outputs.cache-hit }}" != "true" ]; then
+            echo "fresh disks with restored checkpoint file: loadvm below"
+          fi
+          python3 - <<'PY'
+          import json,socket,subprocess,time,sys
+          snaps=subprocess.run(["/usr/local/qemu11/bin/qemu-img","snapshot","-l","state.qcow2"],capture_output=True,text=True).stdout
+          names=[l.split()[1] for l in snaps.splitlines()[3:] if l.strip()]
+          if not names:
+           print("no checkpoint inside: fresh boot continues");sys.exit()
+          s=socket.socket(socket.AF_UNIX);s.settimeout(300);s.connect("qmp");f=s.makefile("rwb",buffering=0);f.readline()
+          f.write(b'{"execute":"qmp_capabilities"}\n');json.loads(f.readline())
+          f.write((json.dumps({"execute":"human-monitor-command","arguments":{"command-line":"stop"}})+"\n").encode());json.loads(f.readline())
+          f.write((json.dumps({"execute":"human-monitor-command","arguments":{"command-line":"loadvm "+names[-1]}})+"\n").encode())
+          print("loadvm:",json.loads(f.readline()).get("return",""))
+          f.write((json.dumps({"execute":"human-monitor-command","arguments":{"command-line":"cont"}})+"\n").encode());json.loads(f.readline())
+          print("resumed from",names[-1])
+          PY
+
+      - name: Watch, checkpoint every 150 polls, capture on home screen
         run: |
           spawned=""
           for i in $(seq 1 700); do
             grep -aq "panic(cpu" serial.log && { echo "KERNEL PANIC:"; grep -a -m2 -A6 "panic(cpu" serial.log; exit 1; }
-            if grep -aq "Successfully spawned SpringBoard" serial.log; then spawned=yes; echo "SpringBoard spawned at $(date -Is)"; break; fi
+            if grep -aq "Successfully spawned SpringBoard" serial.log && [ -z "$spawned" ]; then
+              spawned=yes; echo "SpringBoard spawned at $(date -Is)"
+            fi
             if [ $((i % 10)) -eq 0 ]; then echo "--- poll $i $(date -Is) ---"; tail -2 serial.log | cut -c1-200; fi
+            if [ $((i % 150)) -eq 0 ] && [ $i -lt 690 ]; then
+              echo "=== periodic savevm at poll $i ==="
+              python3 - <<'PY' 2>&1 | tail -1
+import json,socket
+s=socket.socket(socket.AF_UNIX);s.settimeout(600);s.connect("qmp");f=s.makefile("rwb",buffering=0);f.readline()
+f.write(b'{"execute":"qmp_capabilities"}\n');json.loads(f.readline())
+f.write(b'{"execute":"human-monitor-command","arguments":{"command-line":"stop"}}\n');json.loads(f.readline())
+f.write(b'{"execute":"human-monitor-command","arguments":{"command-line":"savevm cp-chain"}}\n');print(json.loads(f.readline()).get("return",""))
+f.write(b'{"execute":"human-monitor-command","arguments":{"command-line":"cont"}}\n');json.loads(f.readline())
+PY
+            fi
+            if [ -n "$spawned" ] && grep -aq "usermanagerd.*Done boot task\|fb_show\|lock" serial.log; then break; fi
+            if [ -n "$spawned" ] && [ $i -ge 30 ] && [ $((i % 10)) -eq 0 ]; then
+              # after SpringBoard + 15 min of settle, capture and finish
+              if [ -z "$captured" ] && [ $i -gt 45 ]; then captured=yes; break; fi
+            fi
             sleep 30
           done
           cp serial.log serial-progress.log || true
-          [ -n "$spawned" ] || { echo "no SpringBoard within window"; tail -20 serial.log; }
-          sleep 480
+
+      - name: Stop guest, savevm final, capture screen
+        run: |
+          python3 - <<'PY'
+          import json,socket
+          s=socket.socket(socket.AF_UNIX);s.settimeout(600);s.connect("qmp");f=s.makefile("rwb",buffering=0);f.readline()
+          def hmp(c):
+           f.write((json.dumps({"execute":"human-monitor-command","arguments":{"command-line":c}})+"\n").encode())
+           return json.loads(f.readline()).get("return","")
+          f.write(b'{"execute":"qmp_capabilities"}\n');json.loads(f.readline())
+          print("screendump:",hmp("screendump frame.ppm"))
+          print("savevm:",hmp("savevm cp-done"))
+          print("quit-pending")
+          PY
+          python3 -c "from PIL import Image; Image.open('frame.ppm').save('home-screen.png')" 2>/dev/null || echo "no frame"
+          ls -lh home-screen.png state.qcow2 serial-progress.log 2>/dev/null
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: serial-progress
-          path: serial-progress.log
-
-      - name: Capture screen and final checkpoint
-        run: |
-          python3 - <<'PY'
-          import json,socket,time
-          s=socket.socket(socket.AF_UNIX);s.settimeout(300);s.connect("qmp");f=s.makefile("rwb",buffering=0);f.readline()
-          def hmp(c):
-           f.write((json.dumps({"execute":"human-monitor-command","arguments":{"command-line":c}})+"\n").encode())
-           return json.loads(f.readline()).get("return","")
-          hmp("qmp_capabilities") if False else None
-          f.write(b'{"execute":"qmp_capabilities"}\n');json.loads(f.readline())
-          print("screendump:",hmp("screendump frame.ppm"))
-          print("savevm:",hmp("savevm cp-done"))
-          PY
-          python3 -c "from PIL import Image; Image.open('frame.ppm').save('home-screen.png')"
-          ls -lh home-screen.png state.qcow2 serial.log
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: boot-result
+          name: boot-result-${{ github.run_number }}
           path: |
             home-screen.png
-            serial.log
+            serial-progress.log
+            frame.ppm
+
+      - name: Save chain state to cache
+        if: always()
+        uses: actions/cache@v4
+        with:
+          path: |
             state.qcow2
+            vars.fd
+          key: regstate-${{ github.run_number }}
